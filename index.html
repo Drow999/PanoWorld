@@ -1,0 +1,2273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="icon" href="static/pano/icon.png" type="image/png">
+  <meta charset="UTF-8" />
+  <title>PanoWorld: Geometry-Consistent Panoramic Video World Modeling</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Noto+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/core/index.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/video-plugin/index.min.css" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    :root {
+      --text: #101828;
+      --muted: #586170;
+      --light: #f4f7f8;
+      --line: rgba(16, 24, 40, 0.12);
+      --button: #0f3d46;
+      --button-hover: #061f25;
+      --accent: #18a99c;
+      --accent-soft: rgba(24, 169, 156, 0.13);
+      --paper: #fffaf2;
+      --radius: 18px;
+      --shadow: 0 16px 42px rgba(16, 24, 40, 0.11);
+      --shadow-soft: 0 8px 22px rgba(16, 24, 40, 0.07);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(24, 169, 156, .13), transparent 32rem),
+        radial-gradient(circle at top right, rgba(15, 61, 70, .10), transparent 30rem),
+        #ffffff;
+      font-family: "Space Grotesk", "Noto Sans", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+
+    img, video {
+      display: block;
+      width: 100%;
+      border-radius: var(--radius);
+      background: #000000;
+    }
+
+    .video-crop {
+      position: relative;
+      aspect-ratio: 2 / 1;
+      overflow: hidden;
+      border-radius: var(--radius);
+    }
+
+    .video-crop video {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: auto;
+      height: 100%;
+      min-width: 100%;
+      transform: translate(-50%, -50%);
+      border-radius: 0;
+    }
+
+    .recon-video {
+      position: relative;
+      aspect-ratio: 2 / 1;
+      overflow: hidden;
+      border-radius: var(--radius);
+      background: #ffffff;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .recon-video video {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: auto;
+      height: 100%;
+      min-width: 100%;
+      transform: translate(-50%, -50%);
+      border-radius: 0;
+      background: #ffffff;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.65;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 68px 20px 46px;
+      background:
+        linear-gradient(180deg, rgba(255, 250, 242, .96), rgba(255, 255, 255, .88)),
+        radial-gradient(circle at 80% 16%, rgba(24, 169, 156, .18), transparent 22rem);
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        repeating-linear-gradient(90deg, transparent 0 64px, rgba(15, 61, 70, .055) 64px 65px),
+        repeating-linear-gradient(0deg, transparent 0 52px, rgba(15, 61, 70, .04) 52px 53px);
+      mask-image: linear-gradient(180deg, #000 0%, transparent 84%);
+      pointer-events: none;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .container-narrow {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .hero-grid {
+      position: relative;
+      z-index: 1;
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) 360px;
+      gap: 38px;
+      align-items: center;
+    }
+
+    .publication-title {
+      max-width: 850px;
+      margin: 0 0 18px;
+      font-family: "Space Grotesk", "Noto Sans", Arial, sans-serif;
+      font-size: clamp(40px, 6.4vw, 78px);
+      font-weight: 700;
+      line-height: .96;
+      letter-spacing: -0.065em;
+    }
+
+    .publication-authors {
+      color: #333333;
+      font-size: 18px;
+      margin-bottom: 18px;
+    }
+
+    .hero-subtitle {
+      max-width: 760px;
+      color: var(--muted);
+      font-size: 18px;
+      line-height: 1.65;
+    }
+
+    .publication-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 10px;
+      margin: 22px 0 0;
+    }
+
+    .hero-preview {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, .76);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+
+    .hero-preview img {
+      aspect-ratio: 2 / 1;
+      object-fit: cover;
+      border-radius: 16px;
+    }
+
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .stat {
+      padding: 12px 10px;
+      border-radius: 14px;
+      background: var(--accent-soft);
+      text-align: center;
+    }
+
+    .stat strong {
+      display: block;
+      color: var(--button-hover);
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    .stat span {
+      display: block;
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.25;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 9px 18px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--button);
+      color: #ffffff;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      box-shadow: 0 9px 22px rgba(15, 61, 70, .16);
+      transition: background .18s, transform .18s, box-shadow .18s;
+    }
+
+    .button:hover {
+      background: var(--button-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 12px 26px rgba(15, 61, 70, .22);
+    }
+
+    section {
+      padding: 54px 0;
+      scroll-margin-top: 64px;
+    }
+
+    section.light {
+      background:
+        linear-gradient(180deg, rgba(244, 247, 248, .92), rgba(244, 247, 248, .98)),
+        radial-gradient(circle at 8% 16%, rgba(24, 169, 156, .10), transparent 26rem);
+    }
+
+    h2 {
+      margin: 0 0 24px;
+      font-family: "Space Grotesk", "Noto Sans", Arial, sans-serif;
+      font-size: clamp(30px, 4vw, 46px);
+      font-weight: 700;
+      line-height: 1.2;
+      text-align: center;
+      letter-spacing: -0.035em;
+    }
+
+    h3 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 1.25;
+      text-align: center;
+    }
+
+    .content {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .content p + p {
+      margin-top: 14px;
+    }
+
+    .justified {
+      text-align: justify;
+    }
+
+    .teaser {
+      padding-top: 12px;
+    }
+
+    .teaser img {
+      box-shadow: var(--shadow);
+    }
+
+    .caption {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.6;
+      text-align: center;
+    }
+
+    .caption strong {
+      color: var(--text);
+    }
+
+    .media-card {
+      overflow: hidden;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-soft);
+      transition: transform .18s, box-shadow .18s;
+    }
+
+    .media-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow);
+    }
+
+    .media-card .inner {
+      padding: 16px;
+    }
+
+    .media-card h3 {
+      margin-bottom: 14px;
+    }
+
+    .media-card .button {
+      margin-top: 14px;
+    }
+
+    .figure-card {
+      overflow: hidden;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .figure-card img {
+      border-radius: 0;
+    }
+
+    .figure-card .caption {
+      margin: 0;
+      padding: 16px 20px 18px;
+      background: #ffffff;
+      border-top: 1px solid var(--line);
+      text-align: justify;
+    }
+
+    .carousel-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .carousel {
+      flex: 1;
+      display: flex;
+      gap: 22px;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+
+    .carousel::-webkit-scrollbar { display: none; }
+
+    .carousel-item {
+      flex: 0 0 100%;
+      max-width: 100%;
+      scroll-snap-align: start;
+    }
+
+    .pair, .viewer-row, .result-grid, .method-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+    }
+
+    #novel-views .result-grid {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+
+    #novel-views .media-card {
+      width: min(130%, 1000px);
+    }
+
+    .method-layout {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 22px;
+      margin-top: 26px;
+      align-items: start;
+    }
+
+    .method-tabs {
+      display: grid;
+      gap: 11px;
+    }
+
+    .method-tab {
+      width: 100%;
+      padding: 16px 17px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, .78);
+      color: var(--text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: transform .18s, background .18s, border-color .18s, box-shadow .18s;
+    }
+
+    .method-tab strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 15px;
+    }
+
+    .method-tab span {
+      display: block;
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+
+    .method-tab:hover,
+    .method-tab.active {
+      transform: translateX(4px);
+      background: #ffffff;
+      border-color: rgba(24, 169, 156, .45);
+      box-shadow: var(--shadow-soft);
+    }
+
+    .method-panel {
+      display: none;
+      min-height: 342px;
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background:
+        radial-gradient(circle at 90% 10%, rgba(24, 169, 156, .14), transparent 16rem),
+        #ffffff;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .method-panel.active {
+      display: block;
+    }
+
+    .method-panel h3 {
+      text-align: left;
+      font-size: 22px;
+      letter-spacing: -0.02em;
+    }
+
+    .method-panel p {
+      font-size: 15.5px;
+      text-align: justify;
+    }
+
+    .method-panel p + p {
+      margin-top: 12px;
+    }
+
+    .equation {
+      margin: 18px 0;
+      padding: 15px 17px;
+      border-radius: 16px;
+      background: #082a32;
+      color: #dffdf8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px;
+      line-height: 1.65;
+      overflow-x: auto;
+    }
+
+    .signal-orbit {
+      position: relative;
+      min-height: 520px;
+      margin-top: 24px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 26px;
+      align-items: center;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 30px;
+      background:
+        radial-gradient(circle at 34% 48%, rgba(24,169,156,.18), transparent 22rem),
+        linear-gradient(135deg, rgba(255,255,255,.92), rgba(244,247,248,.94));
+      box-shadow: var(--shadow);
+      perspective: 1300px;
+    }
+
+    .signal-globe-stage {
+      position: relative;
+      min-height: 520px;
+      display: grid;
+      place-items: center;
+      transform-style: preserve-3d;
+    }
+
+    .signal-globe {
+      position: relative;
+      width: min(74vw, 390px);
+      height: min(74vw, 390px);
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 34% 28%, rgba(255,255,255,.62), transparent 17%),
+        radial-gradient(circle at 48% 50%, rgba(24,169,156,.14), transparent 42%),
+        repeating-linear-gradient(90deg, transparent 0 29px, rgba(15,61,70,.13) 29px 30px),
+        repeating-linear-gradient(0deg, transparent 0 29px, rgba(15,61,70,.09) 29px 30px),
+        rgba(255,255,255,.22);
+      box-shadow:
+        inset -30px -28px 74px rgba(15,61,70,.12),
+        inset 24px 22px 58px rgba(255,255,255,.32),
+        0 28px 80px rgba(15,61,70,.22);
+      transform-style: preserve-3d;
+      animation: signalGlobeSpin 22s linear infinite;
+      backdrop-filter: blur(4px);
+      opacity: .88;
+    }
+
+    .signal-globe::before,
+    .signal-globe::after {
+      content: "";
+      position: absolute;
+      inset: 12%;
+      border: 1px solid rgba(255,255,255,.40);
+      border-radius: 50%;
+      transform: rotateX(68deg);
+    }
+
+    .signal-globe::after {
+      inset: 24%;
+      transform: rotateY(70deg);
+      opacity: .7;
+    }
+
+    .orbit-ring {
+      position: absolute;
+      width: min(86vw, 470px);
+      height: min(30vw, 168px);
+      border: 1px solid rgba(15,61,70,.18);
+      border-radius: 50%;
+      transform: rotateX(68deg);
+      pointer-events: none;
+    }
+
+    .signal-label-orbit {
+      position: absolute;
+      width: min(86vw, 470px);
+      height: min(86vw, 470px);
+      pointer-events: none;
+    }
+
+    .signal-node {
+      position: absolute;
+      z-index: 3;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 128px;
+      min-height: 44px;
+      padding: 9px 12px;
+      border: 1px solid rgba(255,255,255,.80);
+      border-radius: 999px;
+      color: #082a32;
+      background: rgba(255,255,255,.80);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 0 0 9px rgba(24,169,156,.16), 0 14px 34px rgba(0,0,0,.18);
+      cursor: pointer;
+      font-weight: 800;
+      transition: transform .18s, background .18s, box-shadow .18s;
+      pointer-events: auto;
+      transform-style: flat;
+    }
+
+    .signal-node em {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--button);
+      font-style: normal;
+      font-size: 13px;
+    }
+
+    .signal-node span {
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .signal-node:hover,
+    .signal-node.active {
+      transform: scale(1.14);
+      background: #dffdf8;
+      box-shadow: 0 0 0 14px rgba(24,169,156,.24), 0 16px 38px rgba(0,0,0,.26);
+    }
+
+    .signal-node[data-signal="visual"] {
+      left: 7%;
+      top: 22%;
+    }
+
+    .signal-node[data-signal="depth"] {
+      right: 4%;
+      top: 42%;
+    }
+
+    .signal-node[data-signal="trajectory"] {
+      left: 34%;
+      bottom: 5%;
+    }
+
+    .signal-node[data-signal="visual"]:hover,
+    .signal-node[data-signal="visual"].active {
+      transform: scale(1.08);
+    }
+
+    .signal-node[data-signal="depth"]:hover,
+    .signal-node[data-signal="depth"].active {
+      transform: scale(1.08);
+    }
+
+    .signal-node[data-signal="trajectory"]:hover,
+    .signal-node[data-signal="trajectory"].active {
+      transform: scale(1.08);
+    }
+
+    .signal-panel {
+      position: relative;
+      z-index: 2;
+      margin-right: 24px;
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255,255,255,.78);
+      box-shadow: var(--shadow-soft);
+      backdrop-filter: blur(12px);
+    }
+
+    .signal-panel small {
+      display: inline-flex;
+      width: fit-content;
+      margin-bottom: 12px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      color: var(--button);
+      background: var(--accent-soft);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+    }
+
+    .signal-panel h3 {
+      margin-bottom: 10px;
+      color: var(--text);
+      text-align: left;
+      font-size: 25px;
+      letter-spacing: -.03em;
+    }
+
+    .signal-panel p {
+      color: var(--muted);
+      font-size: 15.5px;
+    }
+
+    @keyframes signalGlobeSpin {
+      from { transform: rotateY(0deg) rotateX(8deg); }
+      to { transform: rotateY(360deg) rotateX(8deg); }
+    }
+
+    .arrow {
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--button);
+      color: #ffffff;
+      cursor: pointer;
+      font-size: 20px;
+      transition: background .18s, transform .18s;
+    }
+
+    .arrow:hover {
+      background: var(--button-hover);
+      transform: scale(1.04);
+    }
+
+    .viewer-box {
+      width: 100%;
+      height: 420px;
+      overflow: hidden;
+      border-radius: var(--radius);
+      background: #000000;
+      box-shadow: var(--shadow);
+    }
+
+    .viewer-wrapper {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius);
+    }
+
+    .viewer-fullscreen-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border: 1px solid rgba(255, 255, 255, .24);
+      border-radius: 8px;
+      background: rgba(0, 0, 0, .55);
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    .viewer-wrapper:fullscreen,
+    .viewer-wrapper:-webkit-full-screen {
+      border-radius: 0;
+      background: #000000;
+    }
+
+    .viewer-wrapper:fullscreen #pointcloud-viewer,
+    .viewer-wrapper:-webkit-full-screen #pointcloud-viewer {
+      height: 100vh;
+      border-radius: 0;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .tab-button {
+      padding: 8px 14px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #ffffff;
+      color: #333333;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .tab-button.active {
+      background: var(--button);
+      color: #ffffff;
+      border-color: var(--button);
+    }
+
+    .tab-panel {
+      display: none;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 22px;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    .abstract-card {
+      padding: 26px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, .82);
+      box-shadow: var(--shadow-soft);
+    }
+
+    .dataset-carousel-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 1100px;
+      margin: 28px auto 0;
+      padding: 0 24px;
+    }
+
+    .dataset-carousel {
+      flex: 1;
+      display: flex;
+      gap: 18px;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+
+    .dataset-carousel::-webkit-scrollbar { display: none; }
+
+    .dataset-card {
+      flex: 0 0 calc((100% - 36px) / 3);
+      min-height: 260px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      overflow: hidden;
+      background: #ffffff;
+      box-shadow: var(--shadow-soft);
+      scroll-snap-align: start;
+    }
+
+    .placeholder-art {
+      min-height: 150px;
+      display: grid;
+      place-items: center;
+      color: rgba(255, 255, 255, .88);
+      background:
+        radial-gradient(circle at 25% 25%, rgba(255,255,255,.32), transparent 24%),
+        radial-gradient(circle at 74% 68%, rgba(255,255,255,.18), transparent 28%),
+        linear-gradient(135deg, #0b3540, #18a99c);
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+
+    .dataset-card-body {
+      padding: 16px;
+    }
+
+    /* Pano tabs reuse grid styles but use their own tab classes */
+    .pano-tabs {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin: 18px 0;
+    }
+
+    .pano-tab {
+      padding: 8px 14px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #ffffff;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .pano-tab.active {
+      background: var(--button);
+      color: #ffffff;
+      border-color: var(--button);
+    }
+
+    .pano-panel {
+      display: none;
+      max-width: 1100px;
+      margin: 12px auto 0;
+    }
+
+    .pano-panel.active {
+      display: block;
+    }
+
+    .video-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      align-items: start;
+      margin-bottom: 18px;
+    }
+
+    .video-grid.stage1 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .video-grid.stage2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .video-grid .video-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .video-grid .video-item video,
+    .video-grid .video-item img {
+      width: 100%;
+      aspect-ratio: 2 / 1;
+      object-fit: cover;
+      border-radius: 12px;
+      background: #000;
+    }
+
+    .video-grid .video-item video {
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .video-grid .video-item video:hover {
+      transform: scale(1.02);
+      box-shadow: 0 8px 24px rgba(16, 24, 40, 0.15);
+    }
+
+    .video-grid .video-item video::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle, rgba(24, 169, 156, 0.1) 0%, transparent 70%);
+      pointer-events: none;
+      border-radius: 12px;
+    }
+
+    .video-grid .video-item p {
+      margin: 0;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.18s, text-decoration-color 0.18s;
+    }
+
+    .video-grid .video-item .click-360-note {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(24, 169, 156, 0.16);
+      color: var(--button);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .video-grid .video-item p:hover {
+      color: var(--button);
+      text-decoration: underline;
+      text-decoration-color: rgba(15, 61, 70, 0.45);
+      text-underline-offset: 3px;
+    }
+
+    /* 360 Viewer Modal */
+    #pano360Modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.95);
+      z-index: 1000;
+      animation: fadeIn 0.3s ease;
+    }
+
+    #pano360Modal.active {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #pano360Viewer {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    .pano360-close {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      z-index: 1001;
+      background: rgba(0, 0, 0, 0.6);
+      border: none;
+      color: white;
+      font-size: 28px;
+      cursor: pointer;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+    }
+
+    .pano360-close:hover {
+      background: rgba(0, 0, 0, 0.9);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .stage-heading {
+      max-width: 1100px;
+      margin: 22px auto 10px;
+      padding: 8px 14px;
+      border-left: 4px solid var(--accent);
+      color: var(--button);
+      background: var(--accent-soft);
+      border-radius: 4px;
+      font-size: 16px;
+      font-weight: 600;
+      text-align: left;
+    }
+
+    .stage-input-row {
+      display: flex;
+      justify-content: center;
+      margin: 6px 0 16px;
+    }
+
+    .stage-input {
+      flex: 0 0 min(420px, 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      border: 1px dashed rgba(24, 169, 156, .55);
+      border-radius: 14px;
+      background: var(--accent-soft);
+    }
+
+    .stage-input img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 10px;
+      background: #000;
+    }
+
+    .stage-input p {
+      margin: 0;
+      color: var(--button);
+      font-size: 13px;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .video-grid.dynamic-track {
+      display: flex;
+      gap: 14px;
+      margin-bottom: 0;
+      padding: 4px 2px 14px;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: thin;
+      scrollbar-color: var(--accent) rgba(15, 61, 70, .08);
+    }
+
+    .video-grid.dynamic-track::-webkit-scrollbar {
+      height: 10px;
+    }
+
+    .video-grid.dynamic-track::-webkit-scrollbar-track {
+      border-radius: 999px;
+      background: rgba(15, 61, 70, .08);
+    }
+
+    .video-grid.dynamic-track::-webkit-scrollbar-thumb {
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    .video-grid.dynamic-track .video-item {
+      flex: 0 0 calc((100% - 28px) / 3);
+      scroll-snap-align: start;
+    }
+
+    .dynamic-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .dynamic-wrapper .video-grid.dynamic-track {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .dynamic-hint {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    @media (max-width: 720px) {
+      .video-grid.stage1,
+      .video-grid.stage2 { grid-template-columns: 1fr; }
+      .stage-input { flex-basis: 100%; }
+      .video-grid.dynamic-track .video-item { flex-basis: 85%; }
+    }
+
+    .dataset-card-body h3 {
+      text-align: left;
+      margin-bottom: 8px;
+    }
+
+    .dataset-card-body p {
+      font-size: 14px;
+    }
+
+    .globe-trigger {
+      display: inline-grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: #ffffff;
+      color: var(--button);
+      box-shadow: var(--shadow-soft);
+      font-size: 20px;
+      cursor: pointer;
+      transition: transform .18s, box-shadow .18s, border-color .18s;
+    }
+
+    .globe-trigger:hover {
+      transform: rotate(18deg) translateY(-1px);
+      border-color: rgba(24, 169, 156, .45);
+      box-shadow: var(--shadow);
+    }
+
+    .abstract-heading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .globe-modal {
+      display: none;
+      position: fixed;
+      z-index: 1100;
+      inset: 0;
+      background: transparent;
+      pointer-events: none;
+    }
+
+    .globe-modal.active {
+      display: grid;
+      place-items: center;
+    }
+
+    .globe-stage {
+      position: relative;
+      width: min(92vw, 760px);
+      min-height: min(82vh, 660px);
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(24, 169, 156, .18);
+      border-radius: 32px;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(24, 169, 156, .16), transparent 18rem),
+        repeating-linear-gradient(90deg, transparent 0 44px, rgba(15, 61, 70, .035) 44px 45px),
+        repeating-linear-gradient(0deg, transparent 0 44px, rgba(15, 61, 70, .03) 44px 45px),
+        rgba(255, 255, 255, .58);
+      box-shadow: 0 24px 70px rgba(16, 24, 40, .18);
+      backdrop-filter: blur(16px);
+      overflow: hidden;
+      perspective: 1400px;
+      pointer-events: auto;
+    }
+
+    .globe-stage::before {
+      content: "";
+      position: absolute;
+      width: 460px;
+      height: 460px;
+      border: 1px solid rgba(15, 61, 70, .22);
+      border-radius: 50%;
+      box-shadow:
+        inset 0 0 0 64px rgba(24, 169, 156, .035),
+        inset 0 0 0 128px rgba(15, 61, 70, .025),
+        0 0 70px rgba(24, 169, 156, .22);
+    }
+
+    .sphere-text {
+      position: relative;
+      width: 440px;
+      height: 440px;
+      transform-style: preserve-3d;
+      animation: globeTextRotate 22s linear infinite;
+    }
+
+    .sphere-word {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      color: #0f3d46;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      text-shadow: 0 1px 10px rgba(255, 255, 255, .82);
+      transform-origin: center;
+      backface-visibility: hidden;
+    }
+
+    .globe-title {
+      position: absolute;
+      left: 24px;
+      top: 22px;
+      max-width: 300px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.45;
+    }
+
+    .globe-title strong {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--button);
+      font-size: 18px;
+    }
+
+    .globe-close {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      z-index: 2;
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: rgba(255,255,255,.70);
+      color: var(--button);
+      font-size: 24px;
+      cursor: pointer;
+    }
+
+    @keyframes globeTextRotate {
+      0% { transform: rotateY(0deg) rotateX(10deg); }
+      50% { transform: rotateY(180deg) rotateX(-7deg); }
+      100% { transform: rotateY(360deg) rotateX(10deg); }
+    }
+
+    pre {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 22px 24px;
+      overflow-x: auto;
+      border-radius: var(--radius);
+      background: #f1f1f1;
+      color: #111111;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .modal {
+      display: none;
+      position: fixed;
+      z-index: 1000;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.9);
+    }
+
+    .modal-content {
+      position: relative;
+      width: 92vw;
+      height: 84vh;
+      margin: 5vh auto;
+      overflow: hidden;
+      border-radius: var(--radius);
+      background: #000000;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, .55);
+    }
+
+    .close {
+      position: absolute;
+      top: 16px;
+      right: 18px;
+      z-index: 1001;
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .14);
+      color: #ffffff;
+      font-size: 28px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    #modal-pano-viewer,
+    #modal-video-viewer {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+    }
+
+    @media (max-width: 720px) {
+      .hero-grid,
+      .pair, .viewer-row, .result-grid, .method-grid, .method-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .publication-title,
+      .publication-authors,
+      .hero-subtitle {
+        text-align: center;
+      }
+
+      .publication-links {
+        justify-content: center;
+      }
+
+      .arrow {
+        display: none;
+      }
+
+      .viewer-box {
+        height: 320px;
+      }
+
+      #novel-views .media-card {
+        width: 100%;
+      }
+
+      .dataset-card {
+        flex-basis: 86%;
+      }
+
+      .signal-orbit {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+
+      .signal-panel {
+        margin: 0 18px 20px;
+      }
+
+      .signal-label-orbit {
+        width: min(94vw, 360px);
+        height: min(94vw, 360px);
+      }
+
+      .signal-node {
+        min-width: 92px;
+        padding: 8px 10px;
+      }
+
+      .signal-node span {
+        display: none;
+      }
+
+      .signal-node[data-signal="visual"] { left: 4%; top: 24%; }
+      .signal-node[data-signal="depth"] { right: 3%; top: 42%; }
+      .signal-node[data-signal="trajectory"] { left: 32%; bottom: 3%; }
+
+      .sphere-text {
+        width: 330px;
+        height: 330px;
+      }
+
+      section {
+        padding: 42px 0;
+      }
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "@photo-sphere-viewer/core": "https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/core/index.module.js",
+      "@photo-sphere-viewer/equirectangular-video-adapter": "https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/equirectangular-video-adapter/index.module.js",
+      "@photo-sphere-viewer/video-plugin": "https://cdn.jsdelivr.net/npm/@photo-sphere-viewer/video-plugin/index.module.js"
+    }
+  }
+  </script>
+
+  <script>
+    // Pano tabs: initialize after DOM ready and pause inactive videos
+    window.addEventListener('DOMContentLoaded', function () {
+      const tabs = document.querySelectorAll('.pano-tab');
+      const panels = document.querySelectorAll('.pano-panel');
+
+      function updatePlayback() {
+        panels.forEach(panel => {
+          const isActive = panel.classList.contains('active');
+          panel.querySelectorAll('video').forEach(v => {
+            try { if (isActive) v.play(); else v.pause(); } catch (e) {}
+          });
+        });
+      }
+
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          const target = tab.dataset.tab;
+          tabs.forEach(t => t.classList.toggle('active', t === tab));
+          panels.forEach(p => p.classList.toggle('active', p.dataset.panel === target));
+          updatePlayback();
+        });
+      });
+
+      // Initialize playback state once the window fully loads as well
+      window.addEventListener('load', updatePlayback);
+      // Also call once immediately in case videos are already present
+      updatePlayback();
+    });
+  </script>
+
+  <script>
+    // 360 Viewer functionality
+    const viewer360Page = "360_viewer.html";
+
+    function openPano360Modal(videoUrl) {
+      const modal = document.getElementById('pano360Modal');
+      const viewer = document.getElementById('pano360Viewer');
+      
+      // Clear previous content
+      viewer.innerHTML = '';
+
+      // Prefer the literal HTML src so the viewer gets a web path, not a file:// URL.
+      let videoPath = videoUrl;
+      if (/^file:\/\//i.test(videoPath)) {
+        const assetsIndex = videoPath.indexOf('assets/');
+        if (assetsIndex !== -1) {
+          videoPath = videoPath.slice(assetsIndex);
+        }
+      }
+
+      const encodedUrl = encodeURIComponent(videoPath);
+      const iframeHtml = `
+        <iframe 
+          src="${viewer360Page}?url=${encodedUrl}&stereo=0" 
+          style="width: 100%; height: 100%; border: none; margin: 0; padding: 0;"
+          allow="fullscreen"
+          sandbox="allow-same-origin allow-scripts allow-popups"
+        ></iframe>
+      `;
+      
+      viewer.innerHTML = iframeHtml;
+      modal.classList.add('active');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closePano360Modal() {
+      const modal = document.getElementById('pano360Modal');
+      const viewer = document.getElementById('pano360Viewer');
+      
+      modal.classList.remove('active');
+      viewer.innerHTML = '';
+      document.body.style.overflow = 'auto';
+    }
+
+    // Add click handlers to all video elements once they're loaded
+    window.addEventListener('DOMContentLoaded', function() {
+      // Get all video elements in the video grids
+      const videoElements = document.querySelectorAll('.video-grid .video-item video');
+      
+      videoElements.forEach(video => {
+        video.addEventListener('click', function(e) {
+          e.preventDefault();
+          openPano360Modal(this.getAttribute('src'));
+        });
+      });
+
+      const titleElements = document.querySelectorAll('.video-grid .video-item p');
+
+      titleElements.forEach(title => {
+        title.innerHTML = title.innerHTML.replace(
+          /Click for 360° Video/g,
+          '<span class="click-360-note">Click for 360° Video</span>'
+        );
+      });
+
+      titleElements.forEach(title => {
+        title.addEventListener('click', function () {
+          const item = this.closest('.video-item');
+          const video = item ? item.querySelector('video') : null;
+          if (video) {
+            openPano360Modal(video.getAttribute('src'));
+          }
+        });
+      });
+    });
+
+    // Close modal when clicking outside the viewer (on the dark background)
+    document.addEventListener('DOMContentLoaded', function() {
+      const modal = document.getElementById('pano360Modal');
+      
+      modal.addEventListener('click', function(e) {
+        if (e.target === modal) {
+          closePano360Modal();
+        }
+      });
+      
+      // Close on Escape key
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          closePano360Modal();
+        }
+      });
+    });
+  </script>
+</head>
+
+<body>
+  <section class="hero">
+    <div class="hero-grid">
+      <div>
+        <h1 class="publication-title">PanoWorld: Geometry-Consistent Panoramic Video World Modeling</h1>
+        <div class="publication-authors"> Le Jiang, Xiangyu Bai, Bishoy Galoaa, Shayda Moezzi, Caleb James Lee, Tooba Imtiaz, Edmund Yeh, Jennifer Dy, Yanzhi Wang, Sarah Ostadabbas</div>
+        <div class="publication-institution" style="text-align:center; margin-top:10px; margin-bottom:5px;">
+          <img src="static/pano/pair.png" alt="Institution logo" style="max-width:220px; height:auto; display:inline-block;" />
+        </div>
+        <div style="text-align: center; margin-bottom:25px">at Northeastern University</div>
+        
+        <p class="hero-subtitle">
+          We present <strong>PanoWorld</strong>, a panoramic video world model that generates geometry-consistent 360° video from a single perspective image and a text prompt.
+        </p>
+        <div class="publication-links">
+          <a class="button" href="https://arxiv.org/abs/2605.15391">Paper</a>
+          <a class="button" href="https://github.com/ostadabbas/PanoWorld">Code</a>
+          <a class="button" href="#media">360° Videos</a>
+          <a class="button" href="#method">Method</a>
+          <a class="button" href="#reconstruction">3D Reconstruction</a>
+        </div>
+      </div>
+      <div class="hero-preview">
+        <img src="static/pano/cover.jpg" alt="PanoWorld panorama preview" />
+        <div class="stat-row">
+          <div class="stat">
+            <strong>360°</strong>
+            <span>panoramic video</span>
+          </div>
+          <div class="stat">
+            <strong>8K+</strong>
+            <span>training clips</span>
+          </div>
+          <div class="stat">
+            <strong>3D</strong>
+            <span>applications</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="teaser" class="teaser">
+    <div class="container">
+      <div class="figure-card">
+        <img src="static/pano/intro.png" alt="PanoWorld overview: input perspective image, generated 360 panoramic video, 3D reconstruction, and novel-view rendering" />
+        <div class="caption">
+          <strong>PanoWorld</strong> generates geometry-consistent 360° panoramic video from a single perspective image and text prompt. Unlike prior panoramic video methods that optimize for visual realism alone, PanoWorld enforces depth and trajectory consistency in the latent world state, enabling downstream 3D applications that appearance-only methods cannot support: (a) input perspective image, (b) generated 360° panoramic video, (c) 3D reconstruction lifted directly from the generated video, and (d) novel-view rendering from an arbitrary camera pose unseen during generation.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="abstract" class="light">
+    <div class="container-narrow">
+      <h2 class="abstract-heading">
+        Abstract
+        <button class="globe-trigger" id="globe-open" type="button" aria-label="Open paper globe" title="Open paper globe">🌐</button>
+      </h2>
+      <div class="content justified abstract-card">
+        <p id="abstract-text">
+          We present <strong>PanoWorld</strong>, a panoramic video world model that generates geometry-consistent 360° video from a single image and a caption. Existing panoramic video methods optimize primarily for visual realism and do not explicitly constrain the underlying 3D scene state, producing outputs that appear plausible yet exhibit inconsistent depth, broken correspondences, and implausible motion across the spherical surface. We address this gap by framing panoramic video generation as a geometry- and dynamics-consistent latent state modeling problem rather than pure visual synthesis. Building on a pre-trained perspective video world model, we introduce two lightweight regularizers: a depth consistency loss against pseudo ground-truth panoramic depth, and a trajectory consistency loss that supervises the 3D world-frame positions of tracked points across time. We further apply spherical-geometry-aware adaptation to the conditioning and positional encoding. We additionally introduce <strong>PanoGeo</strong>, a unified geometry-aware panoramic video dataset with consistent depth, trajectory, and prompt annotations across diverse real and synthetic sources, used for both training and stratified evaluation. Experiments show that <strong>PanoWorld</strong> improves geometric consistency over prior panoramic generation methods while maintaining competitive visual realism, establishing that panoramic video generation must be treated as a geometric modeling problem to support the holistic spatial understanding requirements of embodied AI applications.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="signals">
+    <div class="container">
+      <h2>Geometry and Dynamics Signals</h2>
+      <div class="signal-orbit" aria-label="Interactive globe geometry and dynamics signals">
+        <div class="signal-globe-stage">
+          <div class="orbit-ring"></div>
+          <div class="signal-globe"></div>
+          <div class="signal-label-orbit">
+            <button class="signal-node active" data-signal="visual" type="button" aria-label="Show visual fidelity term"><em>V</em><span>Visual</span></button>
+            <button class="signal-node" data-signal="depth" type="button" aria-label="Show depth consistency regularizer"><em>D</em><span>Depth</span></button>
+            <button class="signal-node" data-signal="trajectory" type="button" aria-label="Show trajectory consistency regularizer"><em>T</em><span>Trajectory</span></button>
+          </div>
+        </div>
+        <div class="signal-panel">
+          <small id="signal-kicker">Visual</small>
+          <h3 id="signal-title">Visual fidelity term</h3>
+          <p id="signal-copy">The model is trained with three complementary objectives, a visual fidelity term L_visual, a depth consistency regularizer L_depth, and a trajectory consistency regularizer L_track.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="media">
+    <div class="container">
+      <h2>Panoramic Video Generation [Click to view in 360]</h2>
+      <p class="caption" style="max-width: 760px; margin: 0 auto 18px;">
+        Each tab shows the same evaluation clip generated under both input regimes from our main table.
+        <strong>Stage&nbsp;1</strong>: single perspective image + caption (all six methods).
+        <strong>Stage&nbsp;2</strong>: single ERP first frame + caption, frame-0 anchored (PanoWorld vs.&nbsp;OmniRoam).
+      </p>
+      <div class="pano-tabs" role="tablist" aria-label="Panoramic examples">
+        <button class="pano-tab active" data-tab="pano-a"  type="button">PanoGeo (Sample 1)</button>
+        <button class="pano-tab"        data-tab="pano-a2" type="button">PanoGeo (Sample 2)</button>
+        <button class="pano-tab"        data-tab="pano-b"  type="button">Argus testset (Sample 1)</button>
+        <button class="pano-tab"        data-tab="pano-b2" type="button">Argus testset (Sample 2)</button>
+        <button class="pano-tab"        data-tab="pano-c"  type="button">Habitat-Sim (Sample 1)</button>
+        <button class="pano-tab"        data-tab="pano-c2" type="button">Habitat-Sim (Sample 2)</button>
+      </div>
+
+      <div class="pano-panel active" data-panel="pano-a">
+        <h3 class="stage-heading">Stage 1 &mdash; perspective image + caption</h3>
+        <div class="stage-input-row">
+          <div class="stage-input">
+            <img src="static/pano/pers_input/panogeo_1.jpg" alt="Stage 1 perspective input">
+            <p>Input (perspective image)</p>
+          </div>
+        </div>
+        <div class="video-grid stage1">
+          <div class="video-item"><video src="static/pano/360/panoworld/self_iid__self_Le_prudential_apartment__VID_20260423_064748_00_120__clip001/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omni_pers/self_iid__self_Le_prudential_apartment__VID_20260423_064748_00_120__clip001/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/imagine360/self_iid__self_Le_prudential_apartment__VID_20260423_064748_00_120__clip001/video.mp4" controls muted loop playsinline></video><p>Imagine360 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/fyc/self_iid__self_Le_prudential_apartment__VID_20260423_064748_00_120__clip001/video.mp4" controls muted loop playsinline></video><p>Follow-Your-Canvas Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/dvd360/self_iid__self_Le_prudential_apartment__VID_20260423_064748_00_120__clip001/video.mp4" controls muted loop playsinline></video><p>360DVD Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/argus/self_iid__self_Le_prudential_apartment__VID_20260423_064748_00_120__clip001/video.mp4" controls muted loop playsinline></video><p>ARGUS Click for 360° Video</p></div>
+        </div>
+        <h3 class="stage-heading">Stage 2 &mdash; ERP first frame + caption (frame-0 anchored)</h3>
+        <div class="video-grid stage2">
+          <div class="video-item"><img src="static/pano/first_frame/panogeo_1.jpg" alt="Stage 2 input ERP first frame"><p>Input (ERP first frame)</p></div>
+          <div class="video-item"><video src="static/pano/360/ours_erp/self_iid__self_Le_prudential_apartment__VID_20260423_064748_00_120__clip001/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omniroam_erp_full_steps/self_iid__self_Le_prudential_apartment__VID_20260423_064748_00_120__clip001/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+        </div>
+      </div>
+
+      <div class="pano-panel" data-panel="pano-a2">
+        <h3 class="stage-heading">Stage 1 &mdash; perspective image + caption</h3>
+        <div class="stage-input-row">
+          <div class="stage-input">
+            <img src="static/pano/pers_input/panogeo_2.jpg" alt="Stage 1 perspective input">
+            <p>Input (perspective image)</p>
+          </div>
+        </div>
+        <div class="video-grid stage1">
+          <div class="video-item"><video src="static/pano/360/panoworld/self_iid__self_shayda__VID_20260414_203829_00_102__clip000/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omni_pers/self_iid__self_shayda__VID_20260414_203829_00_102__clip000/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/imagine360/self_iid__self_shayda__VID_20260414_203829_00_102__clip000/video.mp4" controls muted loop playsinline></video><p>Imagine360 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/fyc/self_iid__self_shayda__VID_20260414_203829_00_102__clip000/video.mp4" controls muted loop playsinline></video><p>Follow-Your-Canvas Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/dvd360/self_iid__self_shayda__VID_20260414_203829_00_102__clip000/video.mp4" controls muted loop playsinline></video><p>360DVD Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/argus/self_iid__self_shayda__VID_20260414_203829_00_102__clip000/video.mp4" controls muted loop playsinline></video><p>ARGUS Click for 360° Video</p></div>
+        </div>
+        <h3 class="stage-heading">Stage 2 &mdash; ERP first frame + caption (frame-0 anchored)</h3>
+        <div class="video-grid stage2">
+          <div class="video-item"><img src="static/pano/first_frame/panogeo_2.jpg" alt="Stage 2 input ERP first frame"><p>Input (ERP first frame)</p></div>
+          <div class="video-item"><video src="static/pano/360/ours_erp/self_iid__self_shayda__VID_20260414_203829_00_102__clip000/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omniroam_erp_full_steps/self_iid__self_shayda__VID_20260414_203829_00_102__clip000/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+        </div>
+      </div>
+
+      <div class="pano-panel" data-panel="pano-b">
+        <h3 class="stage-heading">Stage 1 &mdash; perspective image + caption</h3>
+        <div class="stage-input-row">
+          <div class="stage-input">
+            <img src="static/pano/pers_input/argus_1.jpg" alt="Stage 1 perspective input">
+            <p>Input (perspective image)</p>
+          </div>
+        </div>
+        <div class="video-grid stage1">
+          <div class="video-item"><video src="static/pano/360/panoworld/argus_ood__0000/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld </strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omni_pers/argus_ood__0000/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/imagine360/argus_ood__0000/video.mp4" controls muted loop playsinline></video><p>Imagine360 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/fyc/argus_ood__0000/video.mp4" controls muted loop playsinline></video><p>Follow-Your-Canvas Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/dvd360/argus_ood__0000/video.mp4" controls muted loop playsinline></video><p>360DVD Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/argus/argus_ood__0000/video.mp4" controls muted loop playsinline></video><p>ARGUS Click for 360° Video</p></div>
+        </div>
+        <h3 class="stage-heading">Stage 2 &mdash; ERP first frame + caption (frame-0 anchored)</h3>
+        <div class="video-grid stage2">
+          <div class="video-item"><img src="static/pano/first_frame/argus_1.jpg" alt="Stage 2 input ERP first frame"><p>Input (ERP first frame)</p></div>
+          <div class="video-item"><video src="static/pano/360/ours_erp/argus_ood__0000/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omniroam_erp_full_steps/argus_ood__0000/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+        </div>
+      </div>
+
+      <div class="pano-panel" data-panel="pano-b2">
+        <h3 class="stage-heading">Stage 1 &mdash; perspective image + caption</h3>
+        <div class="stage-input-row">
+          <div class="stage-input">
+            <img src="static/pano/pers_input/argus_2.jpg" alt="Stage 1 perspective input">
+            <p>Input (perspective image)</p>
+          </div>
+        </div>
+        <div class="video-grid stage1">
+          <div class="video-item"><video src="static/pano/360/panoworld/argus_ood__0050/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omni_pers/argus_ood__0050/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/imagine360/argus_ood__0050/video.mp4" controls muted loop playsinline></video><p>Imagine360 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/fyc/argus_ood__0050/video.mp4" controls muted loop playsinline></video><p>Follow-Your-Canvas Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/dvd360/argus_ood__0050/video.mp4" controls muted loop playsinline></video><p>360DVD Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/argus/argus_ood__0050/video.mp4" controls muted loop playsinline></video><p>ARGUS Click for 360° Video</p></div>
+        </div>
+        <h3 class="stage-heading">Stage 2 &mdash; ERP first frame + caption (frame-0 anchored)</h3>
+        <div class="video-grid stage2">
+          <div class="video-item"><img src="static/pano/first_frame/argus_2.jpg" alt="Stage 2 input ERP first frame"><p>Input (ERP first frame)</p></div>
+          <div class="video-item"><video src="static/pano/360/ours_erp/argus_ood__0050/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omniroam_erp_full_steps/argus_ood__0050/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+        </div>
+      </div>
+
+      <div class="pano-panel" data-panel="pano-c">
+        <h3 class="stage-heading">Stage 1 &mdash; perspective image + caption</h3>
+        <div class="stage-input-row">
+          <div class="stage-input">
+            <img src="static/pano/pers_input/habitat_1.jpg" alt="Stage 1 perspective input">
+            <p>Input (perspective image)</p>
+          </div>
+        </div>
+        <div class="video-grid stage1">
+          <div class="video-item"><video src="static/pano/360/panoworld/habitat_ood__hab_0003/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omni_pers/habitat_ood__hab_0003/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/imagine360/habitat_ood__hab_0003/video.mp4" controls muted loop playsinline></video><p>Imagine360 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/fyc/habitat_ood__hab_0003/video.mp4" controls muted loop playsinline></video><p>Follow-Your-Canvas Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/dvd360/habitat_ood__hab_0003/video.mp4" controls muted loop playsinline></video><p>360DVD Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/argus/habitat_ood__hab_0003/video.mp4" controls muted loop playsinline></video><p>ARGUS Click for 360° Video</p></div>
+        </div>
+        <h3 class="stage-heading">Stage 2 &mdash; ERP first frame + caption (frame-0 anchored)</h3>
+        <div class="video-grid stage2">
+          <div class="video-item"><img src="static/pano/first_frame/habitat_1.jpg" alt="Stage 2 input ERP first frame"><p>Input (ERP first frame)</p></div>
+          <div class="video-item"><video src="static/pano/360/ours_erp/habitat_ood__hab_0003/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omniroam_erp_full_steps/habitat_ood__hab_0003/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+        </div>
+      </div>
+
+      <div class="pano-panel" data-panel="pano-c2">
+        <h3 class="stage-heading">Stage 1 &mdash; perspective image + caption</h3>
+        <div class="stage-input-row">
+          <div class="stage-input">
+            <img src="static/pano/pers_input/habitat_2.jpg" alt="Stage 1 perspective input">
+            <p>Input (perspective image)</p>
+          </div>
+        </div>
+        <div class="video-grid stage1">
+          <div class="video-item"><video src="static/pano/360/panoworld/habitat_ood__hab_0006/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omni_pers/habitat_ood__hab_0006/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/imagine360/habitat_ood__hab_0006/video.mp4" controls muted loop playsinline></video><p>Imagine360 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/fyc/habitat_ood__hab_0006/video.mp4" controls muted loop playsinline></video><p>Follow-Your-Canvas Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/dvd360/habitat_ood__hab_0006/video.mp4" controls muted loop playsinline></video><p>360DVD Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/argus/habitat_ood__hab_0006/video.mp4" controls muted loop playsinline></video><p>ARGUS Click for 360° Video</p></div>
+        </div>
+        <h3 class="stage-heading">Stage 2 &mdash; ERP first frame + caption (frame-0 anchored)</h3>
+        <div class="video-grid stage2">
+          <div class="video-item"><img src="static/pano/first_frame/habitat_2.jpg" alt="Stage 2 input ERP first frame"><p>Input (ERP first frame)</p></div>
+          <div class="video-item"><video src="static/pano/360/ours_erp/habitat_ood__hab_0006/video.mp4" controls muted loop playsinline></video><p><strong>PanoWorld</strong> (Ours) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/pano/360/omniroam_erp_full_steps/habitat_ood__hab_0006/video.mp4" controls muted loop playsinline></video><p>OmniRoam Click for 360° Video</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="dynamic" class="light">
+    <div class="container">
+      <h2>Prompt-Driven Dynamics</h2>
+      <p class="caption" style="max-width: 760px; margin: 0 auto 18px;">
+        Keeping the input image fixed and making the text prompt more motion-intensive (e.g. moving vehicles, people, and animals),
+        <strong>PanoWorld</strong> produces substantially more dynamic panoramic videos while preserving geometric consistency.
+      </p>
+      <div class="dynamic-wrapper">
+        <button class="arrow" type="button" onclick="scrollDynamic(-1)" aria-label="Previous dynamic results">&#10094;</button>
+        <div class="video-grid dynamic-track" id="dynamic-track">
+          <div class="video-item"><video src="static/dynamic/web_bus_00_D_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Bus (1) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/web_bus_02_D_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Bus (2) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/web_train_26_D_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Train (1) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/web_train_27_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Train (2) Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/dup_crosswalk_D_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Crosswalk Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/gen_cyclist_pass_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Cyclist Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/dup_scooter_D_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Scooter Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/dup_dog_walk_D_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Dog Walk Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/web_dog_18_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Dog Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/dup_beach_couple_D_erp.mp4" controls muted loop playsinline preload="metadata"></video><p>Beach Couple Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/video.mp4" controls muted loop playsinline preload="metadata"></video><p>Sample 1 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/video%20(2).mp4" controls muted loop playsinline preload="metadata"></video><p>Sample 2 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/video%20(3).mp4" controls muted loop playsinline preload="metadata"></video><p>Sample 3 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/video%20(4).mp4" controls muted loop playsinline preload="metadata"></video><p>Sample 4 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/video%20(5).mp4" controls muted loop playsinline preload="metadata"></video><p>Sample 5 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/video%20(6).mp4" controls muted loop playsinline preload="metadata"></video><p>Sample 6 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/video%20(7).mp4" controls muted loop playsinline preload="metadata"></video><p>Sample 7 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/video%20(8).mp4" controls muted loop playsinline preload="metadata"></video><p>Sample 8 Click for 360° Video</p></div>
+          <div class="video-item"><video src="static/dynamic/video%20(9).mp4" controls muted loop playsinline preload="metadata"></video><p>Sample 9 Click for 360° Video</p></div>
+        </div>
+        <button class="arrow" type="button" onclick="scrollDynamic(1)" aria-label="Next dynamic results">&#10095;</button>
+      </div>
+      <p class="dynamic-hint">Scroll horizontally or use the arrows to see all 19 results &rarr;</p>
+    </div>
+  </section>
+
+  <section id="method" class="light">
+    <div class="container">
+      <h2>Method</h2>
+      <div class="content justified">
+        <p>
+          We learn a panoramic video world model that predicts full-sphere observations from a partial perspective view while preserving coherent geometry and motion. Relative to conventional perspective world models, panoramic modeling introduces three coupled challenges: strong pretrained video priors are learned on perspective imagery rather than spherical observations; only a local perspective crop is given at inference time while the model must infer the full surrounding scene; and long-horizon rollouts must remain geometrically stable as objects move beyond the initially visible region. We address these challenges by adapting a pretrained perspective video world model to ERP geometry, conditioning it on the partial observation through complementary pathways, and regularizing the denoiser with a depth consistency loss L<sub>depth</sub> and a trajectory consistency loss L<sub>track</sub> supervised by pseudo ground-truth depth and 3D tracks from PanoGeo.
+        </p>
+      </div>
+
+      <div class="method-layout">
+        <div class="method-tabs" role="tablist" aria-label="Method sections">
+          <button class="method-tab active" data-method="overview" type="button">
+            <strong>Overview</strong>
+            <span>visual fidelity, depth consistency, and trajectory consistency.</span>
+          </button>
+          <button class="method-tab" data-method="equirect" type="button">
+            <strong>Equirectangular Adaptation</strong>
+            <span>spherical coordinate-aware adaptation.</span>
+          </button>
+          <button class="method-tab" data-method="conditioning" type="button">
+            <strong>Video Conditioning</strong>
+            <span>the full perspective video sequence as evidence.</span>
+          </button>
+          <button class="method-tab" data-method="losses" type="button">
+            <strong>Geometry-Aware Objectives</strong>
+            <span>a per-frame depth objective and a multi-frame 3D trajectory objective.</span>
+          </button>
+        </div>
+
+        <div>
+          <article class="method-panel active" id="method-overview">
+            <h3>Training Pipeline Overview</h3>
+            <p>
+              We build on Cosmos&nbsp;Predict&nbsp;2.5, a rectified-flow DiT video world model with a WAN&nbsp;2.1 VAE (8× spatial / 4× temporal compression) and a frozen text encoder. Rather than training a panoramic model from scratch, we transfer this perspective prior into the spherical domain with minimal additional supervision.
+            </p>
+            <p>
+              Given a panoramic video from PanoGeo, we sample a random perspective trajectory (FOV 30°–120°, randomized yaw / pitch) that simulates a conventional camera observing a subset of the scene, turning training into a state-completion problem: from partial perspective evidence the model must reconstruct the full-sphere world state and its evolution.
+            </p>
+            <div class="equation">L = L<sub>visual</sub> + λ<sub>d</sub> · L<sub>depth</sub> + λ<sub>τ</sub> · L<sub>track</sub>     (λ<sub>d</sub>=0.3, λ<sub>τ</sub>=0.06)</div>
+          </article>
+
+          <article class="method-panel" id="method-equirect">
+            <h3>Equirectangular Adaptation</h3>
+            <p>
+              Equirectangular projection (ERP) maps longitude λ ∈ [-π, π] and latitude φ ∈ [-π/2, π/2] onto a non-uniform 2D image, with horizontal stretching near the poles proportional to 1/cos&nbsp;φ. We align the model with spherical geometry through three modifications.
+            </p>
+            <p>
+              <strong>Latitude-aware RoPE.</strong> We replace the linear coordinate pos<sub>h</sub>=h with a latitude-aware position that compresses indices near the poles, matching the true angular spacing of ERP rows.
+            </p>
+            <p>
+              <strong>Spherical area weighting.</strong> All pixel-space loss terms are weighted by cos&nbsp;φ(h) ≈ dΩ, so polar pixels (which represent smaller solid angles) no longer dominate the gradient.
+            </p>
+            <p>
+              <strong>Circular shift augmentation.</strong> Random horizontal rolls expose the model to all possible boundary alignments, eliminating wrap-around seams at inference.
+            </p>
+          </article>
+
+          <article class="method-panel" id="method-conditioning">
+            <h3>Video-Conditioned Panoramic Generation</h3>
+            <p>
+              Unlike prior work that conditions panoramic generation on a single anchor image, our model uses the full perspective video sequence as evidence through three complementary pathways.
+            </p>
+            <p>
+              <strong>Semantic.</strong> Each observed frame is encoded by a frozen SigLIP2 image encoder; the resulting dense spatial tokens are injected into every DiT block via cross-attention (10% feature dropout enables classifier-free guidance at inference).
+            </p>
+            <p>
+              <strong>Spatial.</strong> Each perspective frame is projected onto the equirectangular canvas using its (FOV, yaw, pitch); unobserved regions are filled with scaled Gaussian noise and the sequence is VAE-encoded into reference latents z<sub>ref</sub>, which are channel-concatenated with the noisy latent and a per-frame visibility mask m<sub>spatial</sub> as the DiT input.
+            </p>
+            <p>
+              <strong>Masked blending.</strong> During training and at the bootstrap inference stage, observed regions are reinserted at every denoising step via blended diffusion.
+            </p>
+          </article>
+
+          <article class="method-panel" id="method-losses">
+            <h3>Geometry-Aware Training Objectives</h3>
+            <p>
+              Visual realism alone is insufficient for world modeling. Generated panoramas should correspond to a stable 3D scene whose objects evolve smoothly over time. We therefore regularize the denoiser along two complementary axes, both operating on the clean-latent estimate ẑ₀ and modulated by a noise-adaptive confidence factor c(σ) that fades them in as denoising progresses.
+            </p>
+            <p>
+              <strong>Depth consistency.</strong> A lightweight depth head (~138K params) maps ẑ₀ to a normalized depth map supervised by DAP pseudo-labels, with an L1 term plus an edge-preserving gradient term and per-pixel cosine-latitude weighting.
+            </p>
+            <p>
+              <strong>Trajectory consistency.</strong> Each tracked CoTracker3 2D point is lifted to 3D through the predicted depth and the spherical unprojection, then compared against precomputed GT 3D positions in a single world-frame state that stacks position, velocity, and acceleration. Lifting to 3D before comparison couples depth and trajectory supervision: drift in either prediction raises the loss, so the depth head and denoiser must jointly produce temporally coherent scene geometry.
+            </p>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pipeline">
+    <div class="container">
+      <h2>Training Pipeline Overview</h2>
+      <div class="figure-card">
+        <img src="static/pano/pipeline.png" alt="PanoWorld training pipeline diagram" />
+        <div class="caption">
+          <strong>Training pipeline overview.</strong> A ground-truth panoramic video from PanoGeo is VAE-encoded into a clean latent z₀ and mixed with noise ε to form z<sub>noise</sub>. Three conditioning signals are derived from a randomly sampled perspective crop: (1) <em>spatial</em> — the crop is projected onto the equirectangular canvas (P2E) and VAE-encoded into a reference latent z<sub>ref</sub> with mask m<sub>spatial</sub>, channel-concatenated with z<sub>noise</sub>; (2) <em>semantic</em> — frozen SigLIP2 encodes the crop into dense per-frame tokens F, injected into every DiT block via cross-attention; (3) <em>text</em> — caption features c<sub>text</sub>, also via cross-attention. The Pano Diffusion Transformer processes z<sub>input</sub> = [z<sub>noise</sub>; z<sub>ref</sub>; m<sub>spatial</sub>] through N blocks with latitude-aware ERP RoPE and predicts velocity v<sub>θ</sub>, from which the clean-latent estimate ẑ₀ is recovered. Three losses supervise ẑ₀: L<sub>visual</sub> (rectified-flow velocity matching), L<sub>depth</sub> (a lightweight depth head against DAP pseudo-labels), and L<sub>track</sub> (3D-track consistency of CoTracker3 tracks lifted to the world frame via the predicted depth). All pseudo-labels are precomputed offline, so geometry supervision adds no training-time cost beyond a small depth head.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="reconstruction" class="light">
+    <div class="container">
+      <h2>Downstream 3D Reconstruction with VGGT</h2>
+      <div class="viewer-row">
+        <div>
+          <h3>Video Input Only</h3>
+          <div class="recon-video">
+            <video src="static/pano/baseline.mp4" controls autoplay muted loop playsinline></video>
+          </div>
+          <div class="caption">3D reconstruction lifted directly from the generated video from PanoWorld. Visible distorations and missing areas can be observed in the walls, ceilings and floors.</div>
+        </div>
+        <div>
+          <h3>Video + Depth Alignment</h3>
+          <div class="recon-video">
+            <video src="static/pano/ours.mp4" controls autoplay muted loop playsinline></video>
+          </div>
+          <div class="caption">3D reconstruction from the generated video from PanoWorld with depth alignment, leading to a more accurate and complete 3D model, eliminating visible distortions and missing areas.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="novel-views">
+    <div class="container">
+      <h2>Novel-View Rendering</h2>
+      <div class="result-grid">
+        <div class="media-card">
+          <div class="inner">
+            <h3>Novel View</h3>
+            <video src="static/pano/novel.mp4" controls autoplay muted loop playsinline></video>
+            <div class="caption">novel-view rendering from an arbitrary camera pose unseen during generation</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="dataset" class="light">
+    <div class="container-narrow">
+      <h2>PanoGeo</h2>
+      <div class="content justified">
+        <p>
+          Training geometry-aware panoramic generation requires diverse panoramic video data with geometric annotations, which no single existing dataset provides at sufficient scale and quality. <strong>PanoGeo</strong> unifies real and synthetic panoramic video under a single annotation pipeline that produces consistent depth, dense 2D trajectories with camera-motion compensation, and prompts.
+        </p>
+        <p>
+          The training split totals over 8,000 panoramic clips: ~6,000 self-captured 4K (3840 × 1920) 360° clips spanning hotel lobbies, residential interiors, commercial spaces, museums, natural landscapes, and urban scenes, plus 2,345 public ERP clips from x360 and 360DVD.
+        </p>
+        <p>
+          The same pipeline yields a stratified 150-clip evaluation suite balanced 50/50/50 across three sources that probe distinct generalization axes: a held-out slice of PanoGeo (in-distribution), the real-world YouTube split of Argus (out-of-distribution), and Habitat-Sim renderings (synthetic with deterministic ground-truth depth).
+        </p>
+      </div>
+    </div>
+    <div class="dataset-carousel-wrapper">
+      <!-- <button class="arrow left" onclick="scrollDataset(-1)" aria-label="Previous dataset placeholder">&#10094;</button> -->
+      <div class="dataset-carousel" id="dataset-carousel">
+        <div class="dataset-card">
+          <video class="placeholder-art" src="static/pano/sample3.mp4" autoplay muted loop playsinline></video>
+          <div class="dataset-card-body">
+            <h3>Office Spaces</h3>
+            <p>A sample 360° video showcasing office environments in the PanoGeo dataset.</p>
+          </div>
+        </div>
+        <div class="dataset-card">
+          <video class="placeholder-art" src="static/pano/sample1.mp4" autoplay muted loop playsinline></video>
+          <div class="dataset-card-body">
+            <h3>Residential Interiors</h3>
+            <p>A sample 360° video showcasing residential interiors in the PanoGeo dataset.</p>
+          </div>
+        </div>
+        <div class="dataset-card">
+          <video class="placeholder-art" src="static/pano/sample2.mp4" autoplay muted loop playsinline></video>
+          <div class="dataset-card-body">
+            <h3>Commercial Spaces</h3>
+            <p>A sample 360° video showcasing commercial spaces in the PanoGeo dataset.</p>
+          </div>
+        </div>
+      </div>
+      <!-- <button class="arrow right" onclick="scrollDataset(1)" aria-label="Next dataset placeholder">&#10095;</button> -->
+    </div>
+  </section>
+
+  <section id="conclusion">
+    <div class="container-narrow">
+      <h2>Discussion and Conclusion</h2>
+      <div class="content justified">
+        <p>
+          Existing panoramic video generators treat the task as visual synthesis, but downstream embodied applications require a coherent <em>geometric</em> state. Our results expose this gap quantitatively: prior baselines remain competitive on distributional realism (FVD&nbsp;/&nbsp;FAED&nbsp;/&nbsp;FID) yet drift on geometric self-consistency (3D-Smooth, Depth-σ, Tr-Life), indicating visual plausibility without a stable underlying scene.
+        </p>
+        <p>
+          PanoWorld closes this gap by jointly enforcing L<sub>depth</sub> and L<sub>track</sub>, which couple per-frame depth to temporal point identity and prevent both scale drift and physically implausible object motion. Combined with PanoGeo and a progressive two-stage training schedule, this casts panoramic video generation as a geometric consistency problem and points toward world models with full-sphere spatial understanding for embodied AI.
+        </p>
+        <p>
+          <strong>Limitations.</strong> PanoWorld generates fixed 93-frame clips; arbitrarily long rollouts accumulate drift that we leave to future work. The monocular depth pseudo-labels and the perspective video prior of the base Cosmos model also introduce supervisory bias on equirectangular content.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="citation" class="light">
+    <div class="container">
+      <h2>Citation</h2>
+      <pre>@inproceedings{jiang2026panoworld,
+  title={PanoWorld: Geometry-Consistent Panoramic Video World Modeling},
+  author={Jiang, Le and Bai, Xiangyu and Galoaa, Bishoy and Moezzi, Shayda and Lee, Caleb James and Imtiaz, Tooba and Yeh, Edmund and Dy, Jennifer and Wang, Yanzhi and Ostadabbas, Sarah},
+  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},
+  year={2026},
+  eprint={2605.15391},
+  archivePrefix={arXiv}
+}
+</pre>
+    </div>
+  </section>
+
+  <!-- 360 Viewer Modal -->
+  <div id="pano360Modal">
+    <button class="pano360-close" onclick="closePano360Modal()">×</button>
+    <div id="pano360Viewer"></div>
+  </div>
+</body>
+</html>
+
+  <div id="pano-modal" class="modal">
+    <span class="close" onclick="window.closePano()" aria-label="Close 360 image">&times;</span>
+    <div class="modal-content">
+      <div id="modal-pano-viewer"></div>
+    </div>
+  </div>
+
+  <div id="video-modal" class="modal">
+    <span class="close" onclick="window.closeVideo360()" aria-label="Close 360 video">&times;</span>
+    <div class="modal-content">
+      <div id="modal-video-viewer"></div>
+    </div>
+  </div>
+
+  <div id="globe-modal" class="globe-modal" aria-hidden="true">
+    <div class="globe-stage">
+      <button class="globe-close" id="globe-close" type="button" aria-label="Close paper globe">&times;</button>
+      <div class="globe-title">
+        <strong>Paper Globe</strong>
+      </div>
+      <div class="sphere-text" id="sphere-text"></div>
+    </div>
+  </div>
+
+  <script>
+    function scrollCarousel(direction) {
+      const carousel = document.getElementById("pano-carousel");
+      const width = carousel.clientWidth;
+
+      carousel.scrollBy({
+        left: direction * width,
+        behavior: "smooth"
+      });
+
+      setTimeout(() => {
+        window.dispatchEvent(new Event("resize"));
+      }, 400);
+    }
+
+    function scrollDataset(direction) {
+      const carousel = document.getElementById("dataset-carousel");
+      const width = carousel.clientWidth;
+
+      carousel.scrollBy({
+        left: direction * width * 0.82,
+        behavior: "smooth"
+      });
+    }
+
+    function scrollDynamic(direction) {
+      const track = document.getElementById("dynamic-track");
+      track.scrollBy({
+        left: direction * track.clientWidth,
+        behavior: "smooth"
+      });
+    }
+
+    (function () {
+      const track = document.getElementById("dynamic-track");
+      if (!track || !("IntersectionObserver" in window)) return;
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          const video = entry.target;
+          if (entry.isIntersecting) {
+            video.play().catch(() => {});
+          } else {
+            video.pause();
+          }
+        });
+      }, { root: null, threshold: 0.5 });
+      track.querySelectorAll("video").forEach((video) => observer.observe(video));
+    })();
+
+    document.querySelectorAll(".method-tab").forEach((button) => {
+      button.addEventListener("click", () => {
+        const target = button.dataset.method;
+
+        document.querySelectorAll(".method-tab").forEach((tab) => {
+          tab.classList.remove("active");
+        });
+
+        document.querySelectorAll(".method-panel").forEach((panel) => {
+          panel.classList.remove("active");
+        });
+
+        button.classList.add("active");
+        document.getElementById(`method-${target}`).classList.add("active");
+      });
+    });
+
+    const signalContent = {
+      visual: {
+        kicker: "Visual",
+        title: "Visual fidelity term",
+        copy: "The model is trained with three complementary objectives, a visual fidelity term L_visual, a depth consistency regularizer L_depth, and a trajectory consistency regularizer L_track."
+      },
+      depth: {
+        kicker: "Depth",
+        title: "Depth consistency regularizer",
+        copy: "A lightweight depth head maps the clean latent estimate to a depth map supervised by DAP pseudo-labels."
+      },
+      trajectory: {
+        kicker: "Trajectory",
+        title: "Trajectory consistency regularizer",
+        copy: "Tracked scene points lifted to 3D through this predicted depth are encouraged to remain identity-persistent over time."
+      }
+    };
+
+    document.querySelectorAll(".signal-node").forEach((button) => {
+      button.addEventListener("click", () => {
+        const content = signalContent[button.dataset.signal];
+        document.getElementById("signal-kicker").textContent = content.kicker;
+        document.getElementById("signal-title").textContent = content.title;
+        document.getElementById("signal-copy").textContent = content.copy;
+
+        document.querySelectorAll(".signal-node").forEach((node) => {
+          node.classList.remove("active");
+        });
+        button.classList.add("active");
+      });
+    });
+
+    const globeModal = document.getElementById("globe-modal");
+    const globeOpen = document.getElementById("globe-open");
+    const globeClose = document.getElementById("globe-close");
+    const sphereText = document.getElementById("sphere-text");
+
+    function buildPaperGlobe() {
+      if (sphereText.children.length) return;
+
+      const source = document.getElementById("abstract-text").textContent;
+      const words = source
+        .replace(/[.,;:()]/g, "")
+        .split(/\s+/)
+        .filter((word) => word.length > 3);
+
+      const totalWords = Math.min(words.length, 150);
+      const radius = 210;
+
+      for (let i = 0; i < totalWords; i += 1) {
+        const wordEl = document.createElement("span");
+        wordEl.className = "sphere-word";
+        wordEl.textContent = words[i % words.length];
+
+        const phi = Math.acos(-1 + (2 * i) / totalWords);
+        const theta = Math.sqrt(totalWords * Math.PI) * phi;
+        const x = radius * Math.cos(theta) * Math.sin(phi);
+        const y = radius * Math.sin(theta) * Math.sin(phi);
+        const z = radius * Math.cos(phi);
+        const rotX = (phi * 180 / Math.PI) - 90;
+        const rotY = theta * 180 / Math.PI;
+
+        wordEl.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotY}deg) rotateX(${-rotX}deg)`;
+        sphereText.appendChild(wordEl);
+      }
+    }
+
+    function openGlobe() {
+      buildPaperGlobe();
+      globeModal.classList.add("active");
+      globeModal.setAttribute("aria-hidden", "false");
+    }
+
+    function closeGlobe() {
+      globeModal.classList.remove("active");
+      globeModal.setAttribute("aria-hidden", "true");
+    }
+
+    globeOpen.addEventListener("click", openGlobe);
+    globeClose.addEventListener("click", closeGlobe);
+    globeModal.addEventListener("click", (event) => {
+      if (event.target === globeModal) closeGlobe();
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeGlobe();
+    });
+  </script>
+
+  <script type="module">
+    import { Viewer } from '@photo-sphere-viewer/core';
+    import { EquirectangularVideoAdapter } from '@photo-sphere-viewer/equirectangular-video-adapter';
+    import { VideoPlugin } from '@photo-sphere-viewer/video-plugin';
+
+    let modalImageViewer = null;
+    let modalVideoViewer = null;
+
+    window.openPano = function(imagePath) {
+      document.getElementById('pano-modal').style.display = 'block';
+
+      if (modalImageViewer) {
+        modalImageViewer.destroy();
+      }
+
+      document.querySelector('#modal-pano-viewer').innerHTML = '';
+      modalImageViewer = new Viewer({
+        container: document.querySelector('#modal-pano-viewer'),
+        panorama: imagePath,
+        navbar: true,
+        mousewheel: true,
+        defaultZoomLvl: 0,
+      });
+    };
+
+    window.closePano = function() {
+      document.getElementById('pano-modal').style.display = 'none';
+      if (modalImageViewer) {
+        modalImageViewer.destroy();
+        modalImageViewer = null;
+      }
+      document.querySelector('#modal-pano-viewer').innerHTML = '';
+    };
+
+    window.openVideo360 = function(videoPath) {
+      document.getElementById('video-modal').style.display = 'block';
+
+      if (modalVideoViewer) {
+        modalVideoViewer.destroy();
+        modalVideoViewer = null;
+      }
+
+      document.querySelector('#modal-video-viewer').innerHTML = '';
+      modalVideoViewer = new Viewer({
+        container: document.querySelector('#modal-video-viewer'),
+        adapter: EquirectangularVideoAdapter,
+        panorama: { source: videoPath },
+        plugins: [VideoPlugin],
+        navbar: ['video', 'fullscreen'],
+        mousewheel: true,
+      });
+    };
+
+    window.closeVideo360 = function() {
+      document.getElementById('video-modal').style.display = 'none';
+      if (modalVideoViewer) {
+        modalVideoViewer.destroy();
+        modalVideoViewer = null;
+      }
+      document.querySelector('#modal-video-viewer').innerHTML = '';
+    };
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        window.closePano();
+        window.closeVideo360();
+      }
+    });
+  </script>
+
+</body>
+</html>
