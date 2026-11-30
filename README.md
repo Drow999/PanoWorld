@@ -13,7 +13,7 @@ PanoWorld is a panoramic video world model that generates geometry-consistent 36
 
 This repository hosts the project website, served from the `gh-pages` branch at https://drow999.github.io/PanoWorld/. It holds the page (`index.html`), the 360° viewer (`360_viewer.html`), and the videos and images shown on the page (`static/`).
 
-The model code is in the [code repository](https://github.com/ostadabbas/PanoWorld).
+The inference code, the pre-trained checkpoint and the 150-clip evaluation set are in the [code repository](https://github.com/ostadabbas/PanoWorld).
 
 ## Citation
 
